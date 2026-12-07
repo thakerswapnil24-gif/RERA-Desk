@@ -10,8 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "db:push": "prisma db push",
-    "db:seed": "tsx prisma/seed.ts",
-    "setup": "prisma generate && prisma db push --force-reset && tsx prisma/seed.ts"
+    "db:seed": "tsx --env-file=.env prisma/seed.ts",
+    "setup": "node scripts/init-env.mjs && prisma generate && prisma db push --force-reset && npm run db:seed"
   },
   "engines": {
     "node": ">=22.12.0"

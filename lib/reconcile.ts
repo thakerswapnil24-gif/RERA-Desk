@@ -275,26 +275,38 @@ export function reconcile(input: ReconInput): ReconResult {
     }
   }
 
-  // 3. Timeliness: first-in-first-out - each outflow from the collection account
-  //    uses up the oldest receipts first.
-  const queue = collCredits.map((c) => ({ line: c, remaining: c.credit, lastUsed: null as ISODate | null }));
-  for (const d of collDebits) {
-    let left = d.debit;
-    for (const q of queue) {
-      if (left <= 0) break;
-      if (q.remaining <= 0 || q.line.date > d.date) continue;
-      const used = Math.min(q.remaining, left);
-      q.remaining -= used;
-      left -= used;
-      q.lastUsed = d.date;
+  // 3. Timeliness (balance test): at the end of each day, the collection account
+  //    may only hold money received within the sweep window (today and the
+  //    previous window-1 days). Anything more has waited too long.
+  //    Cleared later -> LATE_SWEEP; still there on the as-of date -> UNSWEPT_FUNDS.
+  if (collection) {
+    const collLines = lines.filter((l) => l.accountId === collection.id);
+    const net = new Map<ISODate, Paise>();
+    const creditsOn = new Map<ISODate, Paise>();
+    for (const l of collLines) {
+      net.set(l.date, (net.get(l.date) ?? 0) + l.credit - l.debit);
+      if (l.credit > 0) creditsOn.set(l.date, (creditsOn.get(l.date) ?? 0) + l.credit);
     }
-  }
-  for (const q of queue) {
-    const age = daysBetween(q.line.date, asOf);
-    if (q.remaining > s.tolerancePaise && age > s.sweepWindowDays) {
-      flags.push(flag("UNSWEPT_FUNDS", q.line.date, q.remaining, `${formatINR(q.remaining)} of the credit on ${q.line.date} is still in the collection account after ${age} days.`, [q.line.id]));
-    } else if (q.remaining <= s.tolerancePaise && q.lastUsed && daysBetween(q.line.date, q.lastUsed) > s.sweepWindowDays) {
-      flags.push(flag("LATE_SWEEP", q.line.date, q.line.credit, `Credit of ${formatINR(q.line.credit)} on ${q.line.date} was fully swept only on ${q.lastUsed}.`, [q.line.id]));
+    let balance = 0;
+    let episode: { start: ISODate; max: Paise; last: Paise } | null = null;
+    for (let t = collLines[0]?.date ?? asOf; t <= asOf && collLines.length > 0; t = addDays(t, 1)) {
+      balance += net.get(t) ?? 0;
+      let allowed = 0;
+      for (let i = 0; i < s.sweepWindowDays; i++) allowed += creditsOn.get(addDays(t, -i)) ?? 0;
+      const aged = balance - allowed;
+      if (aged > s.tolerancePaise) {
+        episode = episode ? { ...episode, max: Math.max(episode.max, aged), last: aged } : { start: t, max: aged, last: aged };
+      } else if (episode) {
+        flags.push(
+          flag("LATE_SWEEP", episode.start, episode.max, `Up to ${formatINR(episode.max)} stayed in the collection account longer than ${s.sweepWindowDays} days (from ${episode.start}; cleared by ${t}).`, []),
+        );
+        episode = null;
+      }
+    }
+    if (episode) {
+      flags.push(
+        flag("UNSWEPT_FUNDS", episode.start, episode.last, `${formatINR(episode.last)} has been in the collection account longer than ${s.sweepWindowDays} days (since ${episode.start}).`, []),
+      );
     }
   }
 

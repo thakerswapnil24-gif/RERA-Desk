@@ -1,0 +1,356 @@
+// RERA Desk data model.
+//
+// Conventions
+// - Money: BigInt paise (₹1 = 100 paise). Never decimals.
+// - Business dates: String "YYYY-MM-DD" = calendar date in India (IST).
+// - Timestamps (createdAt, audit log): DateTime in UTC, shown in IST.
+// - Soft delete only: rows get deletedAt instead of being removed.
+// - "Enum-like" fields are Strings so the same schema runs on SQLite (Phase 0)
+//   and Postgres (Phase 1). Allowed values are listed in the comments and
+//   checked in code.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+/// A promoter (developer) firm. Each project belongs to one firm.
+model Firm {
+  id             String    @id @default(cuid())
+  name           String
+  city           String
+  managedService Boolean   @default(false) // coordinator (managed-service) tier
+  createdAt      DateTime  @default(now())
+  deletedAt      DateTime?
+  users          User[]
+  projects       Project[]
+  buyers         Buyer[]
+}
+
+/// Demo users (Phase 0 has a role switcher, no passwords).
+model User {
+  id             String        @id @default(cuid())
+  name           String
+  role           String // PROMOTER | PROFESSIONAL | COORDINATOR | ADMIN
+  title          String?
+  firmId         String?
+  firm           Firm?         @relation(fields: [firmId], references: [id])
+  professionalId String?       @unique
+  professional   Professional? @relation(fields: [professionalId], references: [id])
+  createdAt      DateTime      @default(now())
+  deletedAt      DateTime?
+}
+
+model Project {
+  id                       String         @id @default(cuid())
+  firmId                   String
+  firm                     Firm           @relation(fields: [firmId], references: [id])
+  name                     String
+  regNo                    String
+  district                 String
+  registeredOn             String
+  validTill                String // completion date declared by promoter
+  extensionAppliedOn       String?
+  extendedTill             String?
+  estLandCostPaise         BigInt
+  estConstructionCostPaise BigInt
+  createdAt                DateTime       @default(now())
+  deletedAt                DateTime?
+  phases                   Phase[]
+  units                    Unit[]
+  milestones               Milestone[]
+  bankAccounts             BankAccount[]
+  withdrawals              Withdrawal[]
+  costEntries              CostEntry[]
+  quarters                 Quarter[]
+  certificates             Certificate[]
+  annualAudits             AnnualAudit[]
+}
+
+/// Tower / wing / phase.
+model Phase {
+  id            String          @id @default(cuid())
+  projectId     String
+  project       Project         @relation(fields: [projectId], references: [id])
+  name          String
+  floorsPlanned Int
+  deletedAt     DateTime?
+  units         Unit[]
+  progress      PhaseProgress[]
+}
+
+model Unit {
+  id                  String    @id @default(cuid())
+  projectId           String
+  project             Project   @relation(fields: [projectId], references: [id])
+  phaseId             String
+  phase               Phase     @relation(fields: [phaseId], references: [id])
+  unitNo              String
+  unitType            String // e.g. 2BHK
+  carpetAreaSqm       Float
+  status              String // AVAILABLE | BOOKED | AGREEMENT_SIGNED | CANCELLED
+  agreementValuePaise BigInt?
+  bookedOn            String?
+  buyerId             String?
+  buyer               Buyer?    @relation(fields: [buyerId], references: [id])
+  deletedAt           DateTime?
+  demands             Demand[]
+  receipts            Receipt[]
+
+  @@unique([projectId, unitNo])
+}
+
+/// Allottee. Only the fields needed for RERA work (DPDP data minimisation).
+/// PAN, phone and email are encrypted with AES-256-GCM (lib/crypto.ts).
+model Buyer {
+  id        String    @id @default(cuid())
+  firmId    String
+  firm      Firm      @relation(fields: [firmId], references: [id])
+  name      String
+  panEnc    String?
+  phoneEnc  String?
+  emailEnc  String?
+  createdAt DateTime  @default(now())
+  deletedAt DateTime?
+  units     Unit[]
+}
+
+/// Payment plan stage (construction-linked).
+model Milestone {
+  id              String   @id @default(cuid())
+  projectId       String
+  project         Project  @relation(fields: [projectId], references: [id])
+  seq             Int
+  label           String
+  pctBps          Int // share of agreement value, basis points
+  triggerPctBps   Int // project completion that triggers the demand (0 = at booking)
+  demands         Demand[]
+}
+
+model Demand {
+  id          String    @id @default(cuid())
+  unitId      String
+  unit        Unit      @relation(fields: [unitId], references: [id])
+  milestoneId String
+  milestone   Milestone @relation(fields: [milestoneId], references: [id])
+  raisedOn    String
+  dueOn       String
+  amountPaise BigInt
+  deletedAt   DateTime?
+}
+
+/// Money received from a buyer into the RERA collection account (collections ledger).
+model Receipt {
+  id            String      @id @default(cuid())
+  unitId        String
+  unit          Unit        @relation(fields: [unitId], references: [id])
+  receivedOn    String
+  amountPaise   BigInt
+  mode          String // NEFT | RTGS | UPI | CHEQUE
+  reference     String?
+  bankAccountId String
+  bankAccount   BankAccount @relation(fields: [bankAccountId], references: [id])
+  deletedAt     DateTime?
+}
+
+model BankAccount {
+  id            String     @id @default(cuid())
+  projectId     String
+  project       Project    @relation(fields: [projectId], references: [id])
+  type          String // COLLECTION | RETENTION | TRANSACTION
+  bankName      String
+  branch        String
+  branchState   String
+  ifsc          String
+  accountNumber String
+  openedOn      String
+  deletedAt     DateTime?
+  lines         BankLine[]
+  receipts      Receipt[]
+}
+
+/// One row of a bank statement.
+model BankLine {
+  id                    String      @id @default(cuid())
+  bankAccountId         String
+  bankAccount           BankAccount @relation(fields: [bankAccountId], references: [id])
+  txnDate               String
+  narration             String
+  reference             String?
+  debitPaise            BigInt      @default(0)
+  creditPaise           BigInt      @default(0)
+  counterpartyAccountNo String?
+  source                String      @default("SEED") // SEED | CSV | EXCEL | PDF (Phase 1)
+  deletedAt             DateTime?
+  withdrawal            Withdrawal?
+}
+
+model Professional {
+  id           String        @id @default(cuid())
+  type         String // CA | ARCHITECT | ENGINEER
+  name         String
+  firmName     String
+  entityKey    String // firm registration no. (or individual reg. no.) - used for the same-CA check
+  membershipNo String
+  email        String
+  deletedAt    DateTime?
+  user         User?
+  assignments  Assignment[]
+  certificates Certificate[]
+  audits       AnnualAudit[]
+}
+
+/// A project's RERA quarter (Indian FY). Locks once the promoter marks it submitted on the portal.
+model Quarter {
+  id             String          @id @default(cuid())
+  projectId      String
+  project        Project         @relation(fields: [projectId], references: [id])
+  fyStartYear    Int
+  q              Int
+  startDate      String
+  endDate        String
+  status         String          @default("OPEN") // OPEN | SUBMITTED_ON_PORTAL
+  submittedOn    String?
+  lockedAt       DateTime?
+  lockedByUserId String?
+  assignments    Assignment[]
+  formStatuses   FormStatus[]
+  progress       PhaseProgress[]
+  certificates   Certificate[]
+
+  @@unique([projectId, fyStartYear, q])
+}
+
+/// Professional assigned to a project for a quarter.
+model Assignment {
+  id             String       @id @default(cuid())
+  quarterId      String
+  quarter        Quarter      @relation(fields: [quarterId], references: [id])
+  professionalId String
+  professional   Professional @relation(fields: [professionalId], references: [id])
+  role           String // ARCHITECT | ENGINEER | CA
+  dueDate        String
+  feePaise       BigInt
+  feePaidPaise   BigInt       @default(0)
+  deletedAt      DateTime?
+
+  @@unique([quarterId, role])
+}
+
+/// Status of one form for one quarter.
+model FormStatus {
+  id            String       @id @default(cuid())
+  quarterId     String
+  quarter       Quarter      @relation(fields: [quarterId], references: [id])
+  form          String // FORM_8 | FORM_1 | FORM_2 | FORM_2A | FORM_3
+  status        String // NOT_STARTED | DATA_SHARED | RECEIVED | UPLOADED_BY_PROMOTER
+  certificateId String?
+  certificate   Certificate? @relation(fields: [certificateId], references: [id])
+  updatedAt     DateTime     @updatedAt
+
+  @@unique([quarterId, form])
+}
+
+/// A signed certificate (Phase 0: placeholder file names only).
+model Certificate {
+  id               String        @id @default(cuid())
+  projectId        String
+  project          Project       @relation(fields: [projectId], references: [id])
+  form             String // FORM_1 | FORM_2 | FORM_2A | FORM_3 | FORM_4 | FORM_5
+  professionalId   String?
+  professional     Professional? @relation(fields: [professionalId], references: [id])
+  quarterId        String?
+  quarter          Quarter?      @relation(fields: [quarterId], references: [id])
+  issuedOn         String
+  completionBps    Int? // % completion stated in the certificate
+  fileName         String
+  uploadedByUserId String?
+  createdAt        DateTime      @default(now())
+  deletedAt        DateTime?
+  withdrawals      Withdrawal[]
+  formStatuses     FormStatus[]
+}
+
+/// Withdrawal from the retention (separate) account.
+model Withdrawal {
+  id            String       @id @default(cuid())
+  projectId     String
+  project       Project      @relation(fields: [projectId], references: [id])
+  withdrawnOn   String
+  amountPaise   BigInt
+  purpose       String
+  bankLineId    String?      @unique
+  bankLine      BankLine?    @relation(fields: [bankLineId], references: [id])
+  certificateId String?
+  certificate   Certificate? @relation(fields: [certificateId], references: [id])
+  deletedAt     DateTime?
+}
+
+/// Cost incurred (Phase 1: imported from Tally / Excel).
+model CostEntry {
+  id          String    @id @default(cuid())
+  projectId   String
+  project     Project   @relation(fields: [projectId], references: [id])
+  entryDate   String
+  category    String // LAND | CONSTRUCTION | OTHER
+  amountPaise BigInt
+  description String
+  source      String    @default("SEED")
+  deletedAt   DateTime?
+}
+
+/// Physical progress of a phase at quarter end.
+model PhaseProgress {
+  id            String  @id @default(cuid())
+  phaseId       String
+  phase         Phase   @relation(fields: [phaseId], references: [id])
+  quarterId     String
+  quarter       Quarter @relation(fields: [quarterId], references: [id])
+  slabsCast     Int
+  completionBps Int
+
+  @@unique([phaseId, quarterId])
+}
+
+/// Annual audit (Form 5) per project per financial year.
+model AnnualAudit {
+  id           String        @id @default(cuid())
+  projectId    String
+  project      Project       @relation(fields: [projectId], references: [id])
+  fyStartYear  Int
+  auditorId    String?
+  auditor      Professional? @relation(fields: [auditorId], references: [id])
+  status       String // NOT_STARTED | DATA_SHARED | RECEIVED | UPLOADED_BY_PROMOTER
+  filedOn      String?
+  feePaise     BigInt        @default(0)
+  feePaidPaise BigInt        @default(0)
+
+  @@unique([projectId, fyStartYear])
+}
+
+/// Every change (who, what, before, after).
+model AuditLog {
+  id          String   @id @default(cuid())
+  at          DateTime @default(now())
+  actorUserId String?
+  action      String
+  entity      String
+  entityId    String
+  projectId   String?
+  before      String? // JSON
+  after       String? // JSON
+}
+
+/// Every view of personal data and every export (DPDP).
+model AccessLog {
+  id          String   @id @default(cuid())
+  at          DateTime @default(now())
+  actorUserId String?
+  entity      String
+  entityId    String
+  purpose     String // VIEW_BUYER_PII | EXPORT_DATAPACK
+}
