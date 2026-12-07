@@ -118,6 +118,7 @@ export function ProjectNav({ projectId, active }: { projectId: string; active: s
     ["reconciliation", "Reconciliation", `/projects/${projectId}/reconciliation`],
     ["withdrawals", "Withdrawal check", `/projects/${projectId}/withdrawals`],
     ["tracker", "Quarter tracker", `/projects/${projectId}/tracker`],
+    ["imports", "Imports", `/projects/${projectId}/imports`],
   ];
   return (
     <nav className="tabs" aria-label="Project sections">

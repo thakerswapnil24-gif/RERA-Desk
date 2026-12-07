@@ -134,6 +134,11 @@ td.date { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* forms */
 form.inline { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
+.form-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin: 8px 0; }
+label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2); }
+label.field select, label.field input { color: var(--ink); font-size: 13px; }
+tr.header-row td { background: var(--accent-tint); font-weight: 600; }
+td.wrap-anywhere { overflow-wrap: anywhere; }
 select, input, button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
 button { cursor: pointer; background: var(--accent); color: #fff; border-color: var(--accent); padding: 3px 10px; }
 button.secondary { background: var(--surface); color: var(--ink); border-color: var(--line); }

@@ -213,6 +213,8 @@ async function wipe() {
   await prisma.receipt.deleteMany();
   await prisma.demand.deleteMany();
   await prisma.bankLine.deleteMany();
+  await prisma.importBatch.deleteMany();
+  await prisma.importTemplate.deleteMany();
   await prisma.bankAccount.deleteMany();
   await prisma.costEntry.deleteMany();
   await prisma.milestone.deleteMany();

@@ -1,4 +1,4 @@
-# RERA Desk (Phase 0 demo)
+# RERA Desk (demo; Phase 1 in progress)
 
 > **Prepared for professional review. Not a certificate. Certification and portal submission remain the responsibility of the promoter and the certifying professionals.**
 
@@ -8,7 +8,7 @@ RERA Desk is a back office for RERA compliance work that happens **before** the 
 - It does **not** log in to, scrape, or submit anything on the GujRERA portal, and it stores no portal credentials. The promoter submits on the portal.
 - It is an independent tool, not affiliated with GujRERA or any government body.
 
-This is the **Phase 0 clickable demo**. All firms, projects, people, buyers, bank accounts and documents are fictitious. There are no real imports yet.
+This is the **clickable demo** (Phase 0) with the first Phase 1 step added: **bank statement import** (CSV / Excel). All firms, projects, people, buyers, bank accounts and documents in the demo are fictitious.
 
 ## What the demo shows
 
@@ -20,9 +20,10 @@ This is the **Phase 0 clickable demo**. All firms, projects, people, buyers, ban
 | 6 Deadlines | `/deadlines` | QPR window and late-fee estimate, Form 5, registration validity; alert points at T-15, T-7, T-3, T-0 |
 | 7 Professionals and quarter tracker | `/professionals`, Project → Quarter tracker | Assignments per quarter, status per form (8, 1, 2, 2A, 3, 5), fees owed, same-CA warning, "mark submitted on portal" which locks the quarter |
 | 8 Data pack | Quarter tracker → Download data pack | Excel workbook per project per quarter; **provisional layout** until the official GujRERA utility is supplied |
-| 10 Activity log (basic) | `/audit` | Every change with before/after; log of buyer-data reveals and data-pack downloads |
+| 10 Activity log (basic) | `/audit` | Every change with before/after; log of buyer-data reveals and downloads |
+| Imports (Phase 1, step 1) | Project → Imports | Upload a bank statement (CSV or .xlsx) for the collection, retention or transaction account; check columns; row-level errors; import, cancel, undo |
 
-Modules 1, 2 and 5 (projects/units, collections ledger, cost tracker) exist as seeded data behind these screens but are read-only in Phase 0.
+Modules 1, 2 and 5 (projects/units, collections ledger, cost tracker) exist as seeded data behind these screens but are read-only so far; their imports are the next Phase 1 steps.
 
 ## Setup (Windows or Mac)
 
@@ -48,7 +49,7 @@ Other commands:
 
 | Command | What it does |
 |---|---|
-| `npm test` | Unit tests with worked examples (reconciliation, withdrawal headroom, deadlines, rules, money, data pack, encryption) |
+| `npm test` | Unit tests with worked examples (reconciliation, withdrawal headroom, deadlines, rules, money, data pack, encryption, imports) |
 | `npm run typecheck` | TypeScript check |
 | `npm run build` then `npm start` | Production build and server |
 
@@ -64,6 +65,23 @@ Use **Viewing as** (top right) to switch between demo users. There are no passwo
 6. **Ar. N. Patel (professional)**: sees only assigned projects, no buyer details, only own fees; can mark only their own certificate as uploaded ("Upload signed certificate (demo)").
 7. Back as the promoter: **Quarter tracker → Mark submitted and lock quarter** (only once the QPR window has opened). The quarter becomes read-only.
 8. **Download data pack** for a quarter, then open **Activity log** to see the changes and the download recorded.
+9. **Demo Heights → Imports** (as the owner): download **sample with mistakes (CSV)** and upload it for the Collection a/c. Two row-level errors block the import (a date written month-first; a balance that does not follow because a row was left out). Cancel it.
+10. Download **sample statement (Excel)** and upload it, choosing **Retention a/c** on purpose: refused as the wrong account. Switch the account to Collection a/c and check again: the rows already on file are skipped and 1 new buyer credit is ready. **Import** it, then open **Reconciliation** for the current quarter: it shows under "In bank, not in ledger". Back in Imports, **Undo** takes it out again.
+
+## Importing bank statements (Phase 1, step 1)
+
+**Run / check:** after pulling this step, run `npm install` and `npm run setup` again (there are new database tables; this rebuilds the demo database), then `npm run dev` and follow steps 9-10 of the demo script. `npm test` runs the worked examples in `tests/import.test.ts`.
+
+How it works: **Project → Imports → choose the account and the file → Upload and check**. Nothing is added until you press **Import** on the check screen.
+
+- **Columns:** the heading row is found in the first 40 lines and columns are matched by name (Txn Date, Narration, Withdrawal Amt, Deposit Amt, Closing Balance and common variants). You confirm or change them; the confirmed choice is remembered for that account and reused when the next file has the same headings.
+- **Amounts:** Indian grouping (1,23,456.78), ₹ / Rs / INR, Dr / Cr markers, brackets or minus for debits, or one amount column with a Dr/Cr column. Stored as integer paise; more than 2 decimals is an error, never rounded.
+- **Dates:** day-first by default (Indian banks); month-first or year-first can be chosen, and is detected when the file settles it (a day above 12). Excel date cells and Excel day numbers are read.
+- **Strict check - any error blocks the import:** missing or impossible date, date in the future, a row with both a debit and a credit, text where an amount should be, a balance that does not follow from the row before it (usually a missing row), a new row in a quarter marked submitted on the portal, or a file whose top lines show another of the project's account numbers (wrong account).
+- **Skipped, not errors:** rows already on file (same date, amounts, narration and reference), so overlapping statements can be uploaded; blank lines, totals and opening/closing balance lines. A row with the same date and amount but different text is imported with a warning.
+- **Sweeps:** a transfer is linked to the project's other RERA account only when its narration or reference shows that account's number (in full, or masked with at least the last 4 digits), so reconciliation can recognise it.
+- **Audit trail:** every upload, import, cancellation and undo is in the Activity log with the file name and SHA-256 fingerprint; each imported row keeps its row number in the file. **Undo** removes a whole import (kept as deleted records) unless a row falls in a locked quarter or a withdrawal record points to it.
+- **Limits:** CSV or .xlsx, up to 5 MB and 20,000 rows. Old .xls: save as .xlsx or CSV first. PDF statements are not read.
 
 ## Rules config (`rules/gujarat.ts`)
 
@@ -101,13 +119,20 @@ Every regulatory parameter lives in one file, `rules/gujarat.ts`. Nothing regula
 - Buyers: only name, PAN, phone and email are stored. PAN, phone and email are encrypted (AES-256-GCM) with the key in `.env` (never commit `.env`).
 - Only the promoter and admin can see buyer details; they are masked until someone clicks **reveal**, and each reveal is recorded in the access log. Coordinators and professionals never see them.
 - Data packs contain **no** buyer names, PAN, phone or email (checked by a unit test).
+- Imported bank statements keep each row's narration and reference **as the bank printed them**. These can include payer names, UPI IDs or phone numbers, and are visible to everyone with access to the project (including assigned professionals). They are not encrypted or masked yet (decision needed, see Known limitations).
+- While an upload is waiting for review, the file's cells are kept in the database so the columns can be changed; they are deleted when the file is imported or cancelled. Only the chosen columns of each imported row are kept.
 - Role-based access: promoters see their own firm; professionals see only projects they are assigned to and only their own fees; the coordinator sees managed-service client firms.
 - Demo data is fake. Do not load real buyer data into the demo database.
 
 ## Known limitations
 
 - **Demo only.** Local SQLite file, a role switcher instead of login, no passwords. Phase 1: real login, Postgres hosted in an India region.
-- **No real imports yet** (Tally / Excel / bank CSV with column mapping and row-level errors): Phase 1.
+- **Imports cover bank statements only.** Collections ledger (Tally / Excel), units and costs follow in the next Phase 1 steps.
+- **Statement files are checked one at a time.** The balance check runs within each file; whether a file's first balance follows from the last balance already on file (a missing statement period) is not checked yet. Balances are stored for this.
+- **Upload whole days.** Two genuinely identical transactions (same date, amount, narration and reference, no unique reference) split across two files covering parts of the same day would be treated as one.
+- Uploads left unreviewed keep the file's cells until someone imports or cancels them (no automatic expiry yet).
+- Files over 10 MB are stopped by the web server before the import can explain why; an error screen asks to split the file.
+- Narrations with payer details are stored unmasked (see Data protection). Masking digits such as phone numbers on import is possible but needs your decision.
 - **Alerts are in-app only.** Email is Phase 1; WhatsApp is designed for (alert channels) but not built.
 - **Professional comments** are not built yet; professionals can view and mark their own certificate as uploaded.
 - **Certificate upload is a placeholder record**; no files are stored.

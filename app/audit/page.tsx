@@ -12,16 +12,22 @@ const ACTION_LABEL: Record<string, string> = {
   QUARTER_SUBMITTED_AND_LOCKED: "Quarter marked submitted on portal and locked",
   PROFESSIONAL_ASSIGNED: "Professional assigned",
   FORM5_STATUS_CHANGED: "Form 5 status changed",
+  IMPORT_FILE_UPLOADED: "File uploaded and checked (not imported yet)",
+  IMPORT_BANK_STATEMENT: "Bank statement imported",
+  IMPORT_CANCELLED: "Upload cancelled (nothing imported)",
+  IMPORT_UNDONE: "Import undone",
   SEED: "Demo data loaded",
 };
 const PURPOSE_LABEL: Record<string, string> = {
   VIEW_BUYER_PII: "Viewed buyer PAN / phone / email",
   EXPORT_DATAPACK: "Downloaded data pack",
+  EXPORT_SAMPLE_STATEMENT: "Downloaded sample bank statement (fictitious)",
 };
 
 function diff(before: string | null, after: string | null): string {
-  const b = before ? (JSON.parse(before) as Record<string, unknown>) : {};
-  const a = after ? (JSON.parse(after) as Record<string, unknown>) : {};
+  const read = (v: string | null) => ((v ? JSON.parse(v) : null) ?? {}) as Record<string, unknown>; // older rows may hold the text "null"
+  const b = read(before);
+  const a = read(after);
   const keys = [...new Set([...Object.keys(b), ...Object.keys(a)])];
   return keys
     .filter((k) => JSON.stringify(b[k]) !== JSON.stringify(a[k]) || k === "form" || k === "role")
@@ -91,7 +97,7 @@ export default async function AuditPage() {
                   </td>
                   <td>{ACTION_LABEL[l.action] ?? l.action}</td>
                   <td>{l.projectId ? projectName.get(l.projectId) ?? "-" : "-"}</td>
-                  <td className="muted">{diff(l.before, l.after)}</td>
+                  <td className="muted wrap-anywhere">{diff(l.before, l.after)}</td>
                 </tr>
               );
             })}
@@ -101,7 +107,7 @@ export default async function AuditPage() {
       {showAccess ? (
         <div className="card table-wrap">
           <h2>Access to personal data and exports ({access.length})</h2>
-          <p className="muted">Each time someone reveals a buyer&apos;s PAN, phone or email, or downloads a data pack, it is recorded here.</p>
+          <p className="muted">Each time someone reveals a buyer&apos;s PAN, phone or email, or downloads a data pack or sample statement, it is recorded here.</p>
           {access.length === 0 ? (
             <p><Badge tone="neutral">No access recorded yet</Badge></p>
           ) : (

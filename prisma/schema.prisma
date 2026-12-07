@@ -69,6 +69,7 @@ model Project {
   quarters                 Quarter[]
   certificates             Certificate[]
   annualAudits             AnnualAudit[]
+  importBatches            ImportBatch[]
 }
 
 /// Tower / wing / phase.
@@ -171,22 +172,76 @@ model BankAccount {
   deletedAt     DateTime?
   lines         BankLine[]
   receipts      Receipt[]
+  importBatches ImportBatch[]
 }
 
 /// One row of a bank statement.
 model BankLine {
-  id                    String      @id @default(cuid())
+  id                    String       @id @default(cuid())
   bankAccountId         String
-  bankAccount           BankAccount @relation(fields: [bankAccountId], references: [id])
+  bankAccount           BankAccount  @relation(fields: [bankAccountId], references: [id])
   txnDate               String
   narration             String
   reference             String?
-  debitPaise            BigInt      @default(0)
-  creditPaise           BigInt      @default(0)
-  counterpartyAccountNo String?
-  source                String      @default("SEED") // SEED | CSV | EXCEL | PDF (Phase 1)
+  debitPaise            BigInt       @default(0)
+  creditPaise           BigInt       @default(0)
+  balancePaise          BigInt? // balance after this row, as printed on the statement (imports only)
+  counterpartyAccountNo String? // the project's other RERA account this row moved money to/from (sweeps)
+  source                String       @default("SEED") // SEED | CSV | EXCEL
+  importBatchId         String? // the import that added this row (null for seed data)
+  importBatch           ImportBatch? @relation(fields: [importBatchId], references: [id])
+  sourceRow             Int? // row number in the imported file
   deletedAt             DateTime?
   withdrawal            Withdrawal?
+}
+
+/// One uploaded file. Rows it adds point back to it, so a whole import can be undone.
+/// While DRAFT the file's cells are kept (tableJson) so the user can fix the column
+/// mapping; they are cleared once the file is imported or cancelled.
+model ImportBatch {
+  id              String       @id @default(cuid())
+  projectId       String
+  project         Project      @relation(fields: [projectId], references: [id])
+  kind            String // BANK_STATEMENT (more kinds in later Phase 1 steps)
+  bankAccountId   String?
+  bankAccount     BankAccount? @relation(fields: [bankAccountId], references: [id])
+  status          String       @default("DRAFT") // DRAFT | IMPORTED | CANCELLED | UNDONE
+  fileName        String
+  fileBytes       Int
+  fileSha256      String
+  format          String // CSV | XLSX
+  sheetName       String?
+  tableJson       String? // DRAFT only
+  headerRow       Int          @default(0) // 0-based row index of the column headings
+  mappingJson     String // field key -> column index (JSON)
+  dateOrder       String       @default("DMY") // DMY | MDY | YMD
+  rowsRead        Int          @default(0)
+  rowsImported    Int          @default(0)
+  rowsSkipped     Int          @default(0) // already on file
+  linesIgnored    Int          @default(0) // blank, total and balance lines
+  warnings        Int          @default(0)
+  periodFrom      String?
+  periodTo        String?
+  createdByUserId String
+  createdAt       DateTime     @default(now())
+  importedAt      DateTime?
+  closedByUserId  String? // who imported, cancelled or undid it
+  undoneAt        DateTime?
+  lines           BankLine[]
+}
+
+/// A confirmed column mapping, remembered for the next file of the same kind
+/// (per bank account for statements). Stores header names, not positions.
+model ImportTemplate {
+  id              String   @id @default(cuid())
+  kind            String // BANK_STATEMENT
+  scopeId         String // bank account id for statements
+  mappingJson     String // field key -> header name (JSON)
+  dateOrder       String
+  updatedByUserId String?
+  updatedAt       DateTime @updatedAt
+
+  @@unique([kind, scopeId])
 }
 
 model Professional {
@@ -352,5 +407,5 @@ model AccessLog {
   actorUserId String?
   entity      String
   entityId    String
-  purpose     String // VIEW_BUYER_PII | EXPORT_DATAPACK
+  purpose     String // VIEW_BUYER_PII | EXPORT_DATAPACK | EXPORT_SAMPLE_STATEMENT
 }

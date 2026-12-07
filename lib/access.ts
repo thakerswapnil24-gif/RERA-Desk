@@ -47,6 +47,8 @@ export const canViewBuyerData = (u: SessionUser) => u.role === "PROMOTER" || u.r
 export const canMarkSubmitted = (u: SessionUser) => u.role === "PROMOTER" || u.role === "ADMIN";
 export const canAssign = (u: SessionUser) => u.role === "PROMOTER" || u.role === "COORDINATOR" || u.role === "ADMIN";
 export const canViewAudit = (u: SessionUser) => u.role !== "PROFESSIONAL";
+/** Upload, import and undo files (bank statements; ledgers later). Professionals only view. */
+export const canImport = (u: SessionUser) => u.role === "PROMOTER" || u.role === "COORDINATOR" || u.role === "ADMIN";
 
 export const FORM_STATUSES = ["NOT_STARTED", "DATA_SHARED", "RECEIVED", "UPLOADED_BY_PROMOTER"] as const;
 export type FormStatusValue = (typeof FORM_STATUSES)[number];

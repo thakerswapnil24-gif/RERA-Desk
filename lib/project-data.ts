@@ -69,6 +69,12 @@ export const ACCOUNT_LABEL: Record<AccountType, string> = {
   TRANSACTION: "Transaction a/c (30%)",
 };
 
+export const ACCOUNT_SHORT_LABEL: Record<AccountType, string> = {
+  COLLECTION: "Collection a/c",
+  RETENTION: "Retention a/c",
+  TRANSACTION: "Transaction a/c",
+};
+
 export const FORM_STATUS_LABEL: Record<string, string> = {
   NOT_STARTED: "Not started",
   DATA_SHARED: "Data shared",

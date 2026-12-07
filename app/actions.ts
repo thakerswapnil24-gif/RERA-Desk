@@ -10,24 +10,11 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { SESSION_COOKIE, currentUser } from "@/lib/session";
 import { allowedStatuses, canAssign, canMarkSubmitted, canSeeProject, FormStatusValue, FORM_STATUSES } from "@/lib/access";
+import { back, safePath } from "@/lib/action-helpers";
 import { writeAudit } from "@/lib/audit";
 import { addDays, isISODate, todayIST } from "@/lib/dates";
 import { FORM_STATUS_LABEL } from "@/lib/project-data";
 import { FormCode, formInfo, getRule } from "@/rules/gujarat";
-
-function safePath(p: FormDataEntryValue | null): string {
-  const s = typeof p === "string" ? p : "/";
-  return s.startsWith("/") && !s.startsWith("//") ? s : "/";
-}
-
-function back(returnTo: string, msg: { error?: string; ok?: string }): never {
-  const url = new URL(returnTo, "http://local");
-  url.searchParams.delete("error");
-  url.searchParams.delete("ok");
-  if (msg.error) url.searchParams.set("error", msg.error);
-  if (msg.ok) url.searchParams.set("ok", msg.ok);
-  redirect(url.pathname + url.search);
-}
 
 export async function switchUser(formData: FormData) {
   const id = String(formData.get("userId") ?? "");
