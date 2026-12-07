@@ -19,7 +19,7 @@
  *
  * Amounts are integer paise; dates are "YYYY-MM-DD" (IST).
  */
-import { ISODate, addDays, daysBetween } from "./dates";
+import { ISODate, addDays, daysBetween, formatDate } from "./dates";
 import { Paise, formatINR, mulBps, sum } from "./money";
 
 export type AccountType = "COLLECTION" | "RETENTION" | "TRANSACTION";
@@ -257,7 +257,7 @@ export function reconcile(input: ReconInput): ReconResult {
       usedDestCredit.add(arrival.id);
     } else if (windowPassed(d.date, s.sweepWindowDays)) {
       b.missing += 1;
-      flags.push(flag("SWEEP_LEG_MISSING", d.date, d.debit, `Sweep of ${formatINR(d.debit)} to ${dest.label} on ${d.date} has no matching credit in that account.`, [d.id]));
+      flags.push(flag("SWEEP_LEG_MISSING", d.date, d.debit, `Sweep of ${formatINR(d.debit)} to ${dest.label} on ${formatDate(d.date)} has no matching credit in that account.`, [d.id]));
     }
     batches.set(d.date, b);
   }
@@ -302,14 +302,14 @@ export function reconcile(input: ReconInput): ReconResult {
         }
       } else if (episode) {
         flags.push(
-          flag("LATE_SWEEP", episode.start, episode.max, `Up to ${formatINR(episode.max)} stayed in the collection account longer than ${s.sweepWindowDays} days (from ${episode.start}; cleared by ${t}).`, []),
+          flag("LATE_SWEEP", episode.start, episode.max, `Up to ${formatINR(episode.max)} stayed in the collection account longer than ${s.sweepWindowDays} days (from ${formatDate(episode.start)}; cleared by ${formatDate(t)}).`, []),
         );
         episode = null;
       }
     }
     if (episode) {
       flags.push(
-        flag("UNSWEPT_FUNDS", episode.start, episode.last, `${formatINR(episode.last)} has been in the collection account longer than ${s.sweepWindowDays} days (since ${episode.start}).`, []),
+        flag("UNSWEPT_FUNDS", episode.start, episode.last, `${formatINR(episode.last)} has been in the collection account longer than ${s.sweepWindowDays} days (since ${formatDate(episode.start)}).`, []),
       );
     }
   }
@@ -326,7 +326,7 @@ export function reconcile(input: ReconInput): ReconResult {
   }
   for (const w of input.withdrawals) {
     if (w.date <= asOf && !w.hasCertificate) {
-      flags.push(flag("WITHDRAWAL_WITHOUT_CERTIFICATE", w.date, w.amount, `Withdrawal of ${formatINR(w.amount)} on ${w.date} has no certificate linked.`, [w.id]));
+      flags.push(flag("WITHDRAWAL_WITHOUT_CERTIFICATE", w.date, w.amount, `Withdrawal of ${formatINR(w.amount)} on ${formatDate(w.date)} has no certificate linked.`, [w.id]));
     }
   }
 
