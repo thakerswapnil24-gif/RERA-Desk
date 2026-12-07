@@ -1,17 +1,30 @@
-# RERA Desk: Phase 0 plan (DRAFT, awaiting approval)
+# RERA Desk: Phase 0 plan
 
 > Prepared for professional review. Not a certificate. Certification and portal submission remain the responsibility of the promoter and the certifying professionals.
 
-Status: nothing is coded yet. Every rule below is `verified: false` until the owner checks it against official GujRERA / RERA Act text.
+Status: **Phase 0 demo built; stopped for owner review.** Every rule below is still `verified: false` until the owner checks it against official GujRERA / RERA Act text. See the README for setup, the demo script and known limitations.
+
+## 0. Decisions so far
+| Topic | Decision | Who |
+|---|---|---|
+| Scope | One-stop tracker: track Form 8 (QPR) **and** Forms 1, 2, 2A, 3, 4, 5 | Owner (round 2) |
+| Withdrawal basis | Show both bases: physical % completion (primary, per owner spec) and cost incurred; plus a "lower of both" cautious view | Owner (round 2) |
+| Legal points | Kept separate: rules stay configurable and unverified until checked | Owner (round 2) |
+| "Apply from this portal" | Future idea. Conflicts with the hard rule (no portal login, submission or credential storage); the rule stays until the owner changes it. Official API availability unverified | Open |
+| Reconciliation tolerances | ₹1 amount tolerance; sweep within 2 days; receipt-to-bank match within 3 days | Default (product setting) |
+| Bank branch state | Entered manually per account (no IFSC lookup) | Default |
+| Login | Demo role switcher; real login in Phase 1 | Default |
+| Record retention | 8 years after soft delete (placeholder) | Default, owner to set |
+| Demo database | SQLite file (zero setup); Postgres in an India region from Phase 1 | Default |
 
 ## 1. Stack (proposed)
 - **Next.js (App Router) + TypeScript**: one codebase for UI and server logic, and it has the most tutorials for a solo builder.
-- **Postgres + Prisma**: relational data fits ledgers and reconciliations, and Prisma gives typed queries and migrations. Phase 0 runs a local Postgres with seed data.
+- **Prisma + SQLite (Phase 0) / Postgres (Phase 1)**: relational data fits ledgers and reconciliations, and Prisma gives typed queries and migrations. The Phase 0 demo uses a local SQLite file so it runs with no database install.
 - **Hosting (Phase 1)**: app and DB in an India region (AWS ap-south-1 Mumbai, via a managed Postgres that offers Mumbai). Confirm the region at signup. Expected cost is roughly a few thousand ₹/month at MVP scale (an estimate, not a quote).
 - Money is stored as `BigInt` paise. All dates are computed in `Asia/Kolkata`. Tests use Vitest.
 
 ## 2. Phase 0 scope (demo only)
-Seed data: 2 promoters, 3 projects, ~120 units, FY2025-26 Q1 to Q4. A role switcher stands in for login (Promoter A, Promoter B, Professional, Coordinator, Admin), with no passwords in the demo.
+Seed data: 2 promoters, 3 projects, 120 units, the last 4 quarters (dates relative to the day of seeding). A role switcher stands in for login (Promoter A, Promoter B, Professional, Coordinator, Admin), with no passwords in the demo.
 
 | Module | Demo screen |
 |---|---|
@@ -22,7 +35,7 @@ Seed data: 2 promoters, 3 projects, ~120 units, FY2025-26 Q1 to Q4. A role switc
 | 8 Data pack | Excel export, sheets labelled **PROVISIONAL LAYOUT** until the official utility is supplied |
 | 9 Portfolio dashboard | One row per project: next deadline, days left, quarter status, recon gaps, headroom, open issues |
 
-Out of Phase 0: real imports, email, real auth, audit-log UI (audit writes are still recorded).
+Out of Phase 0: real imports, email, real auth, professional comments, file storage. A basic activity log screen is included.
 
 ## 3. Build steps (each ends with run/check instructions)
 1. Scaffold, Prisma schema, seed script, disclaimer banner component.
