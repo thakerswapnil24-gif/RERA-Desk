@@ -17,6 +17,7 @@
  *                    physical headroom, withdrawal without Form 3, Form 5 overdue
  */
 import { randomUUID } from "node:crypto";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { encryptPII } from "@/lib/crypto";
 import { ISODate, addDays, daysBetween, endOfMonthAfter, lastDayOfMonth, maxDate, minDate, todayIST } from "@/lib/dates";
@@ -293,9 +294,9 @@ async function main() {
     const milestoneIds = MILESTONES.map(() => randomUUID());
     await prisma.milestone.createMany({ data: MILESTONES.map((m, i) => ({ id: milestoneIds[i], projectId: project.id, ...m })) });
 
-    const unitRows: Parameters<typeof prisma.unit.createMany>[0]["data"] = [];
-    const buyerRows: Parameters<typeof prisma.buyer.createMany>[0]["data"] = [];
-    const demandRows: Parameters<typeof prisma.demand.createMany>[0]["data"] = [];
+    const unitRows: Prisma.UnitCreateManyInput[] = [];
+    const buyerRows: Prisma.BuyerCreateManyInput[] = [];
+    const demandRows: Prisma.DemandCreateManyInput[] = [];
     const receiptRows: {
       id: string;
       unitId: string;
@@ -493,8 +494,8 @@ async function main() {
 
     // ---------- certificates, withdrawals ----------
     const quarterIds = new Map<number, string>(SEEDED_QUARTERS.map((k) => [k, randomUUID()]));
-    const certRows: Parameters<typeof prisma.certificate.createMany>[0]["data"] = [];
-    const withdrawalRows: Parameters<typeof prisma.withdrawal.createMany>[0]["data"] = [];
+    const certRows: Prisma.CertificateCreateManyInput[] = [];
+    const withdrawalRows: Prisma.WithdrawalCreateManyInput[] = [];
     const certByQuarter = new Map<string, string>(); // `${k}:${form}` -> certificate id
     const est = spec.estLand + spec.estConstruction;
     let prior = 0;
@@ -564,7 +565,7 @@ async function main() {
     });
 
     // ---------- costs (land + construction count; "other" does not) ----------
-    const costRows: Parameters<typeof prisma.costEntry.createMany>[0]["data"] = [];
+    const costRows: Prisma.CostEntryCreateManyInput[] = [];
     const landMain = toRupee(mulBps(spec.estLand, 9000));
     costRows.push({ projectId: project.id, entryDate: addDays(registeredOn, -60), category: "LAND", amountPaise: toDb(landMain), description: "Land purchase - sale deed and stamp duty (demo)" });
     costRows.push({ projectId: project.id, entryDate: addDays(registeredOn, 45), category: "LAND", amountPaise: toDb(spec.estLand - landMain), description: "Land - development permission premium (demo)" });
@@ -599,7 +600,7 @@ async function main() {
       return { FORM_8: "NOT_STARTED", FORM_1: "NOT_STARTED", FORM_2: "NOT_STARTED", FORM_2A: "NOT_STARTED", FORM_3: "NOT_STARTED" };
     };
 
-    const formStatusRows: Parameters<typeof prisma.formStatus.createMany>[0]["data"] & unknown[] = [];
+    const formStatusRows: Prisma.FormStatusCreateManyInput[] = [];
     for (const k of SEEDED_QUARTERS) {
       const fq = addQuarters(Q0, k);
       const range = quarterRange(fq);

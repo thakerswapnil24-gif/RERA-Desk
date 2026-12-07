@@ -295,7 +295,11 @@ export function reconcile(input: ReconInput): ReconResult {
       for (let i = 0; i < s.sweepWindowDays; i++) allowed += creditsOn.get(addDays(t, -i)) ?? 0;
       const aged = balance - allowed;
       if (aged > s.tolerancePaise) {
-        episode = episode ? { ...episode, max: Math.max(episode.max, aged), last: aged } : { start: t, max: aged, last: aged };
+        if (episode === null) episode = { start: t, max: aged, last: aged };
+        else {
+          episode.max = Math.max(episode.max, aged);
+          episode.last = aged;
+        }
       } else if (episode) {
         flags.push(
           flag("LATE_SWEEP", episode.start, episode.max, `Up to ${formatINR(episode.max)} stayed in the collection account longer than ${s.sweepWindowDays} days (from ${episode.start}; cleared by ${t}).`, []),
