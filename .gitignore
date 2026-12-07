@@ -1,0 +1,12 @@
+node_modules/
+.next/
+out/
+generated/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local database and secrets: never commit
+prisma/*.db
+prisma/*.db-journal
+.env
+.env.local
