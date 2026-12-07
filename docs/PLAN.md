@@ -2,7 +2,7 @@
 
 > Prepared for professional review. Not a certificate. Certification and portal submission remain the responsibility of the promoter and the certifying professionals.
 
-Status: **Phase 0 demo built; stopped for owner review.** Every rule below is still `verified: false` until the owner checks it against official GujRERA / RERA Act text. See the README for setup, the demo script and known limitations.
+Status: **Phase 0 demo built. Phase 1 started: step 1 (bank statement import) built.** Every rule below is still `verified: false` until the owner checks it against official GujRERA / RERA Act text. See the README for setup, the demo script and known limitations.
 
 ## 0. Decisions so far
 | Topic | Decision | Who |
@@ -85,3 +85,35 @@ Source quality: **P** = primary text (Act), **S** = secondary (news/firm article
 | G-15 | Alert offsets | T-15, T-7, T-3, T-0 | — | Product setting, not regulatory | — |
 | G-16 | Land/construction cost definition | Per Explanation to s.4(2)(l)(D) and the Gujarat Rules | 2017-05-01 | Act s.4(2)(l)(D) Explanation; Gujarat Rules section no. TBC | P/S |
 | G-17 | Retention period for records | **unknown**, owner to set | — | Owner config | — |
+
+## 6. Phase 1 plan (started)
+Built in small steps; each step ends with run/check instructions and a push.
+
+| Step | What | Module |
+|---|---|---|
+| 1 | **Built.** Import engine + bank statement import: CSV/.xlsx upload, suggested column mapping (saved per account), row-level errors, duplicate skip, balance check, wrong-account check, preview, import, undo | 3 |
+| 2 | Collections ledger: receipts and demands import (Tally / Excel) and manual entry; match to units | 2 |
+| 3 | Set-up screens: projects, phases, units, buyers (PII encrypted), bank accounts; units import | 1 |
+| 4 | Cost tracker: cost entries import (Tally / Excel) and manual entry; versioned estimates | 5 |
+| 5 | Withdrawals register and certificate files (upload, store, link) | 4 |
+| 6 | Real login: email + password (hashed), sessions, invites for professionals and coordinators; role switcher only in demo mode | 7, 10 |
+| 7 | Email alerts at T-15/7/3/0: outbox, SMTP sender, daily job; channel interface ready for WhatsApp | 6 |
+| 8 | Professional comments on quarters and forms | 7 |
+| 9 | Activity log screens (filters, export), quarter lock over imported data, soft delete and retention settings | 10 |
+| 10 | Postgres in an India region, deployment, backups, key management | - |
+
+Decisions needed from the owner (default used until then):
+- Hosting and database provider in India (needed by step 10).
+- Email provider for alerts (needed by step 7). Default: any SMTP provider, configured in `.env`.
+- Login method (step 6). Default: email + password with invite links.
+- Column headers (with fake rows) from the owner's Tally version and banks, to tune the suggested mappings.
+- Blank GujRERA Excel utility; official rule texts.
+
+Import rules (step 1 onwards):
+- **Strict:** any row error blocks the import; fix the file and upload again. Rows already on file (same date, amounts, narration, reference) are skipped, so overlapping statements are safe.
+- Rows dated in a quarter marked "submitted on portal" are refused unless already on file. Future dates are refused.
+- If a balance column is mapped, every row must follow from the balance printed on the row before it (a row with its own error does not set off errors on the rows after it).
+- Not built yet: comparing a file's first balance with the last balance already on file (to catch a missing statement period). Needs a stored within-day order for imported rows; balances are already stored.
+- The top lines of the file must not show another of the project's account numbers (wrong account).
+- CSV and .xlsx only for now (old .xls: re-save as .xlsx or CSV; to confirm with real bank files). Up to 5 MB and 20,000 rows.
+- Every import is logged (who, when, file name, SHA-256 hash, counts) and can be undone (soft delete) unless it touches a locked quarter or a withdrawal is linked to one of its lines.
